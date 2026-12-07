@@ -14,6 +14,7 @@ from app.core.app_timezone import ensure_utc
 from app.models.api_token import APIToken
 from app.services.workspaces import get_or_create_default_workspace
 
+READ_EVENTS_SCOPE = "events:read"
 READ_REPORTS_SCOPE = "reports:read"
 READ_POSTURE_SCOPE = "posture:read"
 READ_TLS_SCOPE = "tls-reports:read"
@@ -39,7 +40,9 @@ SCIM_SCOPES = {
     SCIM_WRITE_SCOPE,
 }
 DELIVERY_EVENT_SCOPES = {DELIVERY_EVENTS_WRITE_SCOPE}
-ALL_API_TOKEN_SCOPES = PUBLIC_READ_SCOPES | PROVIDER_SCOPES | SCIM_SCOPES | DELIVERY_EVENT_SCOPES
+ALL_API_TOKEN_SCOPES = (
+    {READ_EVENTS_SCOPE} | PUBLIC_READ_SCOPES | PROVIDER_SCOPES | SCIM_SCOPES | DELIVERY_EVENT_SCOPES
+)
 
 
 @dataclass

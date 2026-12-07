@@ -4,7 +4,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from ipaddress import ip_address
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 from sqlalchemy import event
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core import telemetry
 from app.core.app_timezone import ensure_utc
 from app.core.config import get_settings
+from app.services import event_journal
 from app.services.siem_templates import BASE_REDACTION, SIEM_SCHEMA_VERSION
 from app.utils.domain_validator import validate_domain
 
@@ -22,7 +23,8 @@ _PENDING = "dmarq.telemetry.after_commit"
 def enabled():
     settings = get_settings()
     return (
-        settings.DMARQ_JSON_LOGS
+        settings.DMARQ_EVENT_FEED_ENABLED
+        or settings.DMARQ_JSON_LOGS
         or settings.DMARQ_OTLP_LOGS
         or bool(telemetry.instruments)
     )
@@ -71,7 +73,7 @@ def _capture(
 ):
     settings = get_settings()
     if not (
-        settings.DMARQ_JSON_LOGS or settings.DMARQ_OTLP_LOGS
+        settings.DMARQ_EVENT_FEED_ENABLED or settings.DMARQ_JSON_LOGS or settings.DMARQ_OTLP_LOGS
     ):
         return
     if workspace_id is None or not domain:
@@ -93,14 +95,41 @@ def _capture(
         "extensions": {"dmarq.workspace.id": workspace_id, **extensions},
         "redaction": dict(BASE_REDACTION),
     }
-    if domain_valid and settings.PUBLIC_BASE_URL:
-        payload["links"] = {
-            "domain_url": settings.PUBLIC_BASE_URL.rstrip("/")
-            + "/domains/"
-            + quote(domain, safe="")
-        }
+    if domain_valid:
+        name = quote(domain, safe="")
+        kind = extensions.get("dmarq.report.kind")
+        row_id = extensions.get("dmarq.report.row_id")
+        path = {
+            "aggregate": f"/public/domains/{name}/reports",
+            "forensic": f"/forensics/{row_id}",
+            "tls": f"/tls-reports?domain={name}",
+        }.get(kind, "/public/alerts")
+        payload["extensions"]["dmarq.evidence.path"] = settings.API_V1_STR + path
+        base = _public_base(settings.PUBLIC_BASE_URL)
+        if base:
+            payload["links"] = {"domain_url": f"{base}/domains/{name}"}
+    if settings.DMARQ_EVENT_FEED_ENABLED:
+        event_journal.append(db, workspace_id, payload)
     if settings.DMARQ_JSON_LOGS or settings.DMARQ_OTLP_LOGS:
         after_commit(db, telemetry.publish, payload)
+
+
+def _public_base(value):
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return None
+    if (
+        parts.scheme in {"https", "http"}
+        and parts.hostname
+        and parts.username is None
+        and not parts.query
+        and not parts.fragment
+    ):
+        return value.rstrip("/")
+    return None
 
 
 def _iso(value):

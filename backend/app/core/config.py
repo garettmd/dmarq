@@ -6,11 +6,11 @@ from typing import Annotated, List, Optional, Set, Union
 
 # Try to import from pydantic_settings first (newer versions)
 try:
-    from pydantic import EmailStr, validator  # pylint: disable=ungrouped-imports
+    from pydantic import EmailStr, Field, validator  # pylint: disable=ungrouped-imports
     from pydantic_settings import BaseSettings, NoDecode
 except ImportError:
     # Fall back to older pydantic version
-    from pydantic import BaseSettings, EmailStr, validator
+    from pydantic import BaseSettings, EmailStr, Field, validator
 
     NoDecode = object
 
@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     DMARQ_OTLP_METRICS: bool = False
     DMARQ_OTLP_LOGS: bool = False
     DMARQ_JSON_LOGS: bool = False
+    DMARQ_EVENT_FEED_ENABLED: bool = False
+    DMARQ_EVENT_RETENTION_DAYS: Annotated[int, Field(ge=1, le=3650)] = 30
 
     # Database
     # Default to a sub-directory so the SQLite file lives in a location that

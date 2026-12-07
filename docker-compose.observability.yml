@@ -1,0 +1,23 @@
+services:
+  app:
+    environment:
+      DMARQ_PROMETHEUS_ENABLED: "true"
+      DMARQ_PROMETHEUS_HOST: 0.0.0.0
+      DMARQ_OTLP_METRICS: "true"
+      DMARQ_OTLP_LOGS: "true"
+      DMARQ_JSON_LOGS: "true"
+      DMARQ_EVENT_FEED_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+  collector:
+    image: otel/opentelemetry-collector:0.127.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./deploy/observability/collector.yaml:/etc/otelcol/config.yaml:ro
+    networks: [dmarq-network]
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [dmarq-network]

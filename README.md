@@ -170,6 +170,8 @@ secret-reference, idempotency, and exit-code details. Kubernetes operators can
 use the supported Helm chart or Terraform module described in
 [Kubernetes, Helm, and Terraform](docs/deployment/kubernetes-terraform.md).
 
+For Prometheus scraping, OpenTelemetry export, structured logs, and workspace event replay, see the [observability guide](docs/deployment/observability.md).
+
 ### Development Setup
 
 For development without Docker:

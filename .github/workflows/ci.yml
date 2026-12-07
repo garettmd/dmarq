@@ -209,7 +209,8 @@ jobs:
               print(connection.scalar(text("SELECT version()")))
           engine.dispose()
           PY
-          pytest -q app/tests/test_postgresql_compatibility.py --no-cov
+          pytest -q app/tests/test_postgresql_compatibility.py \
+            app/tests/test_telemetry_exports.py::test_concurrent_writer_cannot_pass_an_uncommitted_position --no-cov
 
   docker-compose-smoke:
     name: Docker Compose Greenfield Smoke

@@ -48,6 +48,7 @@ from app.models.domain import Domain
 from app.models.mail_source import MailSource  # noqa: F401 – ensure table is registered
 from app.models.mail_source_import import MailSourceImport
 from app.models.setting import Setting
+from app.services import event_journal
 from app.services.alert_rules import send_current_alerts
 from app.services.calm_watch import evaluate_and_send_calm_watch
 from app.services.delivery_events import purge_expired_delivery_events
@@ -445,6 +446,7 @@ def _run_calm_watch_cycle() -> Dict[str, Any]:
     """Evaluate incident state and purge expired delivery evidence in one bounded session."""
     db = SessionLocal()
     try:
+        event_journal.purge(db)
         result = evaluate_and_send_calm_watch(db)
         purged = purge_expired_delivery_events(db)
         if purged:

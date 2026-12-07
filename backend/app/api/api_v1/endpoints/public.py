@@ -4,21 +4,25 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.api_v1.endpoints import ai, domains, tls_reports
 from app.core.database import get_db
 from app.core.security import require_api_token_any_scope, require_api_token_scope
+from app.services import event_journal
 from app.services.ai_assistance import build_action_proposals
 from app.services.alert_history import alert_history_summary, list_workspace_alert_history
 from app.services.api_tokens import (
     MCP_READ_SCOPE,
+    READ_EVENTS_SCOPE,
     READ_POSTURE_SCOPE,
     READ_REPORTS_SCOPE,
     READ_TLS_SCOPE,
 )
 from app.services.export_catalog import build_export_catalog
 from app.services.mail_health import build_workspace_mail_health_assessment
+from app.services.siem_templates import SIEM_EVENT_SCHEMA
 from app.services.workspace_access import PERMISSION_REPORTS_READ, resolve_authorized_workspace
 from app.services.workspace_usage import build_workspace_usage_summary
 
@@ -55,13 +59,46 @@ async def public_domain_summary(
     return await domains.get_domains_summary(db=db, _auth=_auth)
 
 
+class PublicEventPage(BaseModel):
+    events: list[dict] = Field(json_schema_extra={"items": SIEM_EVENT_SCHEMA})
+    next_cursor: str
+
+
+@router.get(
+    "/events",
+    response_model=PublicEventPage,
+    responses={
+        410: {
+            "description": "Expired cursor. detail.restart_cursor resumes at the earliest retained event."
+        }
+    },
+)
+def public_events(
+    cursor: Optional[str] = Query(None, min_length=1, max_length=256),
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    _auth: dict = Depends(require_api_token_scope(READ_EVENTS_SCOPE)),
+):
+    """Read retained SIEM events in workspace commit order."""
+    if not _auth.get("workspace_id"):
+        raise HTTPException(status_code=403, detail="A workspace-bound token is required")
+    workspace = resolve_authorized_workspace(db, _auth, PERMISSION_REPORTS_READ)
+    return event_journal.read_page(db, workspace.id, cursor, limit)
+
+
 @router.get("/exports")
 async def public_export_catalog(
     db: Session = Depends(get_db),
     _auth: dict = Depends(
         require_api_token_any_scope(
-            [READ_REPORTS_SCOPE, READ_POSTURE_SCOPE, READ_TLS_SCOPE, MCP_READ_SCOPE],
-            detail_scope="one of reports:read, posture:read, tls-reports:read, mcp:read",
+            [
+                READ_REPORTS_SCOPE,
+                READ_POSTURE_SCOPE,
+                READ_TLS_SCOPE,
+                MCP_READ_SCOPE,
+                READ_EVENTS_SCOPE,
+            ],
+            detail_scope="one of reports:read, posture:read, tls-reports:read, mcp:read, events:read",
         )
     ),
 ):

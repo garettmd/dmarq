@@ -9,11 +9,13 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from app.core.app_timezone import ensure_utc
+from app.core.config import get_settings
 from app.models.api_token import APIToken
 from app.models.domain import Domain
 from app.models.workspace import Workspace
 from app.services.api_tokens import (
     MCP_READ_SCOPE,
+    READ_EVENTS_SCOPE,
     READ_POSTURE_SCOPE,
     READ_REPORTS_SCOPE,
     READ_TLS_SCOPE,
@@ -21,6 +23,13 @@ from app.services.api_tokens import (
 )
 
 PUBLIC_EXPORT_ENDPOINTS = [
+    {
+        "key": "events",
+        "method": "GET",
+        "path": "/api/v1/public/events",
+        "scope": READ_EVENTS_SCOPE,
+        "description": "Replay retained SIEM events in commit order.",
+    },
     {
         "key": "domains",
         "method": "GET",
@@ -251,6 +260,7 @@ def _public_endpoint_catalog(token_scopes: Iterable[str]) -> List[Dict[str, Any]
             "available": _endpoint_available(endpoint, scopes),
         }
         for endpoint in PUBLIC_EXPORT_ENDPOINTS
+        if endpoint["key"] != "events" or get_settings().DMARQ_EVENT_FEED_ENABLED
     ]
 
 
