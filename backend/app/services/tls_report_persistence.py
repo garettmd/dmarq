@@ -10,9 +10,11 @@ from typing import Any, Dict, Iterable, List, Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core import telemetry
 from app.core.app_timezone import ensure_utc
 from app.models.domain import Domain
 from app.models.report import TLSReport, TLSReportFailure
+from app.services import telemetry_events
 from app.services.workspaces import assign_default_workspace_to_unscoped_rows
 from app.utils.domain_validator import DomainValidationError, validate_domain
 
@@ -150,23 +152,28 @@ def _save_policy_report(
             )
         )
 
+    connection = db.connection()
+    if connection.dialect.name == "sqlite" and not connection.connection.in_transaction:
+        connection.exec_driver_sql("BEGIN")
     try:
         with db.begin_nested():
             db.add(row)
             db.flush()
     except IntegrityError:
-        existing_query = db.query(TLSReport).filter(
-            TLSReport.report_id == report_id,
-            TLSReport.policy_domain == policy_domain,
-        )
-        if workspace_id is not None:
-            existing_query = existing_query.join(Domain, TLSReport.domain_id == Domain.id).filter(
-                Domain.workspace_id == workspace_id
-            )
         existing = existing_query.first()
         if existing is not None:
             return existing, False
         raise
+    telemetry_events.imported(
+        db,
+        domain,
+        "tls",
+        row.id,
+        row.begin_date,
+        row.end_date,
+        passed=row.total_successful_sessions,
+        failed=row.total_failure_sessions,
+    )
     return row, True
 
 
@@ -194,12 +201,14 @@ def save_tls_report(
             workspace_id=workspace_id,
         )
         if row is None:
+            telemetry.report_unit("tls", "rejected")
             rejected += 1
             continue
         rows.append(row)
         if was_created:
             created += 1
         else:
+            telemetry.report_unit("tls", "duplicate")
             duplicates += 1
     return {
         "rows": rows,

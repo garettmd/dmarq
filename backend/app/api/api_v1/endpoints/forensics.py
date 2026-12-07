@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Uplo
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload
 
+from app.core import telemetry
 from app.core.config import get_settings, uses_legacy_demo_fixtures
 from app.core.database import get_db
 from app.core.security import require_admin_auth
@@ -203,6 +204,7 @@ async def upload_forensic_report(
         redaction_policy = get_forensic_redaction_policy(db)
         parsed = ForensicParser.parse_bytes(content, redaction_policy=redaction_policy)
         if forensic_report_exists(db, parsed["report_id"], workspace_id=workspace.id):
+            telemetry.report_unit("forensic", "duplicate")
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Forensic report has already been uploaded.",

@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     DMARQ_PROMETHEUS_HOST: str = "127.0.0.1"
     DMARQ_PROMETHEUS_PORT: int = 9464
     DMARQ_OTLP_METRICS: bool = False
+    DMARQ_OTLP_LOGS: bool = False
+    DMARQ_JSON_LOGS: bool = False
 
     # Database
     # Default to a sub-directory so the SQLite file lives in a location that

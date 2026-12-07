@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Protocol
 
+from app.core import telemetry
 from app.core.redaction import redact_sensitive_text
 
 MAX_CONNECTOR_ERROR_LENGTH = 500
@@ -113,6 +114,13 @@ def append_import_detail(
     """Append one compact, sanitized message or attachment outcome."""
     if stats is None:
         return
+    rejected_kind = {
+        "parse_failed": "aggregate",
+        "forensic_parse_failed": "forensic",
+        "tls_parse_failed": "tls",
+    }.get(detail.get("reason"))
+    if rejected_kind:
+        telemetry.report_unit(rejected_kind, "rejected")
     if context:
         detail.setdefault("mailbox", context.mailbox)
         detail.setdefault("folder", context.folder)

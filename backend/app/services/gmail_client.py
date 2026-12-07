@@ -19,6 +19,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
+from app.core import telemetry
 from app.services.delivery_events import ingest_dsn_email
 from app.services.dmarc_parser import DMARCParser
 from app.services.dsn_parser import MAX_DSN_BYTES, is_dsn_message
@@ -465,6 +466,7 @@ class GmailClient:
             else self.report_store.has_report(domain, report_id)
         )
         if report_id and exists:
+            telemetry.report_unit("aggregate", "duplicate")
             logger.info("Skipping duplicate DMARC report %s for %s", report_id, domain)
             return False
 
@@ -503,7 +505,8 @@ class GmailClient:
                 )
                 return RETRYABLE_MESSAGE_FAILURE
 
-            if forensic_report_exists(self.db, report_id):
+            if forensic_report_exists(self.db, report_id, workspace_id=self.workspace_id):
+                telemetry.report_unit("forensic", "duplicate")
                 stats["duplicate_forensic_reports"] = stats.get("duplicate_forensic_reports", 0) + 1
                 self._append_detail(
                     stats,
@@ -515,7 +518,7 @@ class GmailClient:
                 )
                 return 0
 
-            _row, created = save_forensic_report(self.db, report)
+            _row, created = save_forensic_report(self.db, report, workspace_id=self.workspace_id)
             if not created:
                 stats["duplicate_forensic_reports"] = stats.get("duplicate_forensic_reports", 0) + 1
                 self._append_detail(

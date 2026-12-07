@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import telemetry
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import require_admin_auth
@@ -318,6 +319,7 @@ async def upload_report(
         # Check for duplicate report before storing
         report_id = report.get("report_id", "")
         if report_id and report_exists(db, domain, report_id, workspace_id=workspace.id):
+            telemetry.report_unit("aggregate", "duplicate")
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(

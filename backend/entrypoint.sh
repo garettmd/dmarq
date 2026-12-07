@@ -13,13 +13,13 @@ set -e
 DATA_DIR="${DATA_DIR:-/app/data}"
 mkdir -p "$DATA_DIR"
 
-echo "==> Running database migrations …"
+echo "==> Running database migrations …" >&2
 
 # If the database already has tables but no alembic_version table (i.e. it
 # was bootstrapped via SQLAlchemy create_all before this entrypoint was
 # introduced), stamp it at the current head so that subsequent 'upgrade head'
 # calls are no-ops rather than errors.
-python - <<'PYEOF'
+python - >&2 <<'PYEOF'
 import sys
 try:
     from sqlalchemy import inspect, text
@@ -50,8 +50,8 @@ except Exception as exc:  # noqa: BLE001
     print(f"WARNING: pre-migration inspection skipped: {exc}")
 PYEOF
 
-alembic upgrade head
-echo "==> Migrations complete."
+alembic upgrade head >&2
+echo "==> Migrations complete." >&2
 
-echo "==> Starting application …"
+echo "==> Starting application …" >&2
 exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8080}"

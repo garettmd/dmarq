@@ -7,10 +7,12 @@ from sqlalchemy import case, distinct, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core import telemetry
 from app.core.config import get_settings, uses_legacy_demo_fixtures
 from app.models.domain import Domain
 from app.models.report import DMARCReport, DomainSourceDailyProjection, ReportRecord
 from app.models.workspace import Workspace
+from app.services import telemetry_events
 from app.services.demo_data import seed_demo_report_store
 from app.services.dns_posture_snapshots import request_dns_posture_refresh
 from app.services.organizations import require_organization_plan_limit
@@ -215,6 +217,7 @@ def save_parsed_report(
         .first()
     )
     if existing is not None:
+        telemetry.report_unit("aggregate", "duplicate")
         return existing, False
 
     _require_message_volume_limit(db, workspace_id=workspace_id, report=report)
@@ -295,6 +298,23 @@ def save_parsed_report(
         trigger="report_ingest",
     )
 
+    if telemetry_events.enabled():
+        total = _aggregate_message_count(report)
+        passed = sum(
+            _record_message_count(record)
+            for record in report.get("records", [])
+            if _result_text(record, "dkim") == "pass" or _result_text(record, "spf") == "pass"
+        )
+        telemetry_events.imported(
+            db,
+            domain,
+            "aggregate",
+            db_report.id,
+            begin_ts,
+            end_ts,
+            passed=passed,
+            failed=total - passed,
+        )
     return db_report, True
 
 

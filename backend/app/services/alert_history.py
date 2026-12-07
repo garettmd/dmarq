@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.app_timezone import ensure_utc
 from app.models.alert import AlertConfigurationAudit, AlertHistory
 from app.models.domain import Domain
+from app.services.telemetry_events import alert_created
 
 
 def _json_dumps(value: Dict[str, Any]) -> str:
@@ -152,6 +153,8 @@ def record_alert_evaluation(
         existing_rows = (
             db.query(AlertHistory)
             .filter(AlertHistory.fingerprint.in_(list(fingerprints.keys())))
+            .order_by(AlertHistory.id)
+            .with_for_update()
             .all()
         )
     else:
@@ -162,6 +165,7 @@ def record_alert_evaluation(
         row = existing_by_fingerprint.get(fingerprint)
         if row is None:
             row = AlertHistory(
+                occurrence_id=uuid4().hex,
                 fingerprint=fingerprint,
                 rule=str(alert.get("rule") or "unknown"),
                 severity=str(alert.get("severity") or "warning"),
@@ -175,6 +179,7 @@ def record_alert_evaluation(
                 last_seen_at=timestamp,
             )
             db.add(row)
+            alert_created(db, alert, row.occurrence_id)
             continue
 
         if not row.is_active:
@@ -184,6 +189,8 @@ def record_alert_evaluation(
             row.notified_severity = None
         if not row.is_active or not row.occurrence_id:
             row.occurrence_id = uuid4().hex
+            if not row.is_active:
+                alert_created(db, alert, row.occurrence_id)
         row.rule = str(alert.get("rule") or row.rule)
         row.severity = str(alert.get("severity") or row.severity)
         row.domain = alert.get("domain")

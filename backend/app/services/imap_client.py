@@ -9,6 +9,7 @@ from email.header import decode_header
 from email.utils import getaddresses
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from app.core import telemetry
 from app.core.config import get_settings
 from app.services.delivery_events import ingest_dsn_email
 from app.services.dmarc_parser import DMARCParser, NoXMLContentError
@@ -873,6 +874,7 @@ class IMAPClient:
             else False
         )
         if exists:
+            telemetry.report_unit("aggregate", "duplicate")
             logger.info("Skipping duplicate DMARC report %s for %s", report_id, domain)
             if stats is not None:
                 stats["duplicate_reports"] = stats.get("duplicate_reports", 0) + 1
@@ -933,7 +935,10 @@ class IMAPClient:
             report_id = str(report.get("report_id", ""))
             domain = str(report.get("reported_domain") or "unknown")
 
-            if self.db is not None and forensic_report_exists(self.db, report_id):
+            if self.db is not None and forensic_report_exists(
+                self.db, report_id, workspace_id=self.workspace_id
+            ):
+                telemetry.report_unit("forensic", "duplicate")
                 if stats is not None:
                     stats["duplicate_forensic_reports"] = (
                         stats.get("duplicate_forensic_reports", 0) + 1
@@ -959,7 +964,7 @@ class IMAPClient:
                 )
                 return False
 
-            _row, created = save_forensic_report(self.db, report)
+            _row, created = save_forensic_report(self.db, report, workspace_id=self.workspace_id)
             if created:
                 if stats is not None:
                     stats["forensic_reports_found"] = stats.get("forensic_reports_found", 0) + 1

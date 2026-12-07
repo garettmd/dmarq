@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core import telemetry
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.redaction import sanitize_for_log
@@ -142,6 +143,7 @@ def _store_report(db: Session, store: ReportStore, report: Dict[str, Any]) -> st
     domain = report.get("domain") or "unknown"
     report_id = report.get("report_id") or ""
     if report_id and (store.has_report(domain, report_id) or report_exists(db, domain, report_id)):
+        telemetry.report_unit("aggregate", "duplicate")
         return "duplicate"
     save_parsed_report(db, report)
     try:
@@ -198,6 +200,7 @@ def _process_email_attachments(msg: email.message.Message, db: Session) -> Dict[
                 sanitize_for_log(filename),
                 sanitize_for_log(exc),
             )
+            telemetry.report_unit("aggregate", "rejected")
             results["errors"].append(filename)
 
     return results

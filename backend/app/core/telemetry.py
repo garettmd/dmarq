@@ -16,6 +16,7 @@ _HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"}
 instruments = {}
 _meter_provider = None
 _server = None
+_log_handler = None
 
 
 def measure(name, value=1, **labels):
@@ -37,11 +38,13 @@ def report_unit(kind, outcome):
 
 
 def start(settings):
-    global _meter_provider, _server
+    global _meter_provider, _server, _log_handler
     if not any(
         (
             settings.DMARQ_PROMETHEUS_ENABLED,
             settings.DMARQ_OTLP_METRICS,
+            settings.DMARQ_OTLP_LOGS,
+            settings.DMARQ_JSON_LOGS,
         )
     ):
         return
@@ -107,6 +110,11 @@ def start(settings):
                 addr=settings.DMARQ_PROMETHEUS_HOST,
                 registry=registry,
             )
+    if settings.DMARQ_JSON_LOGS or settings.DMARQ_OTLP_LOGS:
+        from app.core.telemetry_logs import ExportHandler
+
+        _log_handler = ExportHandler(resource, settings)
+        _log_handler.install()
 
 
 def _scheduler_success(_options):
@@ -121,8 +129,13 @@ def _scheduler_success(_options):
         yield Observation(datetime.fromisoformat(last).timestamp())
 
 
+def publish(event):
+    if _log_handler is not None:
+        _log_handler.domain_event(event)
+
+
 def stop():
-    global _meter_provider, _server
+    global _meter_provider, _server, _log_handler
     instruments.clear()
     if _server is not None:
         _server.shutdown()
@@ -135,6 +148,9 @@ def stop():
             logging.getLogger(__name__).warning("Metric exporter shutdown failed")
         finally:
             _meter_provider = None
+    if _log_handler is not None:
+        _log_handler.uninstall()
+        _log_handler = None
 
 
 class MetricsMiddleware:

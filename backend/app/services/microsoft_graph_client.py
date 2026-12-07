@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode
 
 import httpx
 
+from app.core import telemetry
 from app.services.delivery_events import ingest_dsn_email
 from app.services.dmarc_parser import DMARCParser
 from app.services.dsn_parser import MAX_DSN_BYTES, is_dsn_message
@@ -786,6 +787,7 @@ class MicrosoftGraphClient(MailSourceConnector):
             else self.report_store.has_report(domain, report_id)
         )
         if report_id and exists:
+            telemetry.report_unit("aggregate", "duplicate")
             logger.info("Skipping duplicate DMARC report %s for %s", report_id, domain)
             return False
 

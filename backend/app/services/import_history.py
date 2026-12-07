@@ -5,10 +5,13 @@ from typing import Any, Dict, Iterable, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
+from app.core import telemetry
+from app.core.app_timezone import ensure_utc
 from app.core.redaction import redact_sensitive_text
 from app.models.mail_source import MailSource
 from app.models.mail_source_import import MailSourceImport
 from app.services.mail_source_recovery import ignored_message_ids, recovery_binding
+from app.services.telemetry_events import after_commit
 from app.utils.stats_summarizer import StatsSummarizer
 
 MAX_STORED_ERRORS = 10
@@ -411,5 +414,15 @@ def record_import_attempt(
         attempt.recovery_metadata, ignored_cases
     )
     db.add(attempt)
+    if telemetry.instruments:
+        method = str(source.method or "IMAP").lower()
+        method = method if method in {"imap", "gmail_api", "m365_graph"} else "other"
+        after_commit(
+            db,
+            telemetry.import_attempt,
+            method,
+            status,
+            (ensure_utc(attempt.finished_at) - ensure_utc(started_at)).total_seconds(),
+        )
     _invalidate_imported_report_caches(source, results)
     return attempt

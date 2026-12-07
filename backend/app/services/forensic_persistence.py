@@ -4,9 +4,11 @@ from typing import Any, Dict, Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import telemetry
 from app.core.app_timezone import ensure_utc
 from app.models.domain import Domain
 from app.models.report import ForensicReport
+from app.services import telemetry_events
 from app.services.forensic_redaction import ForensicRedactionPolicy, redact_forensic_value
 from app.services.workspaces import assign_default_workspace_to_unscoped_rows
 from app.utils.domain_validator import DomainValidationError, validate_domain
@@ -79,6 +81,7 @@ def save_forensic_report(
         )
     existing = existing_query.first()
     if existing is not None:
+        telemetry.report_unit("forensic", "duplicate")
         return existing, False
 
     domain = _domain_for_report(db, report.get("reported_domain"), workspace_id=workspace_id)
@@ -121,8 +124,10 @@ def save_forensic_report(
             ).filter(Domain.workspace_id == workspace_id)
         existing = existing_query.first()
         if existing is not None:
+            telemetry.report_unit("forensic", "duplicate")
             return existing, False
         raise
+    telemetry_events.imported(db, domain, "forensic", row.id, row.arrival_date, row.arrival_date)
     return row, True
 
 
