@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # scenario identifiers, keeping normal installs and DEMO_MODE separate.
     SYNTHETIC_LOAD_TEST_SCENARIO: Optional[str] = None
 
+    DMARQ_PROMETHEUS_ENABLED: bool = False
+    DMARQ_PROMETHEUS_HOST: str = "127.0.0.1"
+    DMARQ_PROMETHEUS_PORT: int = 9464
+    DMARQ_OTLP_METRICS: bool = False
+
     # Database
     # Default to a sub-directory so the SQLite file lives in a location that
     # can be persisted via a Docker volume mount (e.g. /app/data).

@@ -48,6 +48,10 @@ config:
 
 extraSecretEnvFrom: []
 
+metrics:
+  enabled: false
+  ingressFrom: []
+
 service:
   type: ClusterIP
   port: 80

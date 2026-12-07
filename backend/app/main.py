@@ -29,6 +29,7 @@ import app.models.webhook  # noqa: F401 – ensure webhook tables are registered
 import app.models.workspace  # noqa: F401 – ensure workspace table is registered
 import app.models.workspace_access  # noqa: F401 – ensure RBAC/audit tables are registered
 from app.api.api_v1.api import api_router
+from app.core import telemetry
 from app.core.app_timezone import ensure_utc, present_datetime
 from app.core.auth_providers import auth_provider_registry
 from app.core.config import get_settings, uses_legacy_demo_fixtures
@@ -693,6 +694,7 @@ def create_app() -> FastAPI:
         )
 
     # Include API router
+    application.add_middleware(telemetry.MetricsMiddleware)
     application.include_router(api_router, prefix=settings.API_V1_STR)
 
     # Mount static files directory
@@ -764,6 +766,8 @@ def create_app() -> FastAPI:
         _migrate_imap_env_vars_to_db()
         _encrypt_legacy_mail_source_secrets()
 
+        telemetry.start(get_settings())
+
         # Start background polling task (iterates over DB-enabled mail sources)
         _start_background_tasks()
 
@@ -794,6 +798,7 @@ def create_app() -> FastAPI:
             except asyncio.CancelledError:
                 pass
             mark_scheduler_stopped()
+        await run_in_threadpool(telemetry.stop)
 
     return application
 

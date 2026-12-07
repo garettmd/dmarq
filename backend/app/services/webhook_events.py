@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import telemetry
 from app.core.app_timezone import ensure_utc
 from app.core.credential_encryption import decrypt_secret, encrypt_secret, is_encrypted_secret
 from app.models.webhook import WebhookDelivery, WebhookEndpoint
@@ -359,6 +360,7 @@ def deliver_webhook_delivery(
         delivery.last_error = "Webhook endpoint is disabled or missing."
         delivery.next_attempt_at = now
         db.commit()
+        telemetry.measure("dmarq.webhook.attempts", outcome=DELIVERY_ABANDONED)
         db.refresh(delivery)
         return delivery
 
@@ -386,7 +388,9 @@ def deliver_webhook_delivery(
         delivery.last_error = str(exc)[:500]
         _mark_delivery_failure(delivery, endpoint, now)
 
+    outcome = delivery.status
     db.commit()
+    telemetry.measure("dmarq.webhook.attempts", outcome=outcome)
     db.refresh(delivery)
     return delivery
 

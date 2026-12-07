@@ -69,6 +69,11 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /healthz

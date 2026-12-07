@@ -20,4 +20,11 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    {{- if and .Values.metrics.enabled .Values.metrics.ingressFrom }}
+    - from:
+        {{- toYaml .Values.metrics.ingressFrom | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 9464
+    {{- end }}
 {{- end }}

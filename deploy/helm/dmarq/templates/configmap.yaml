@@ -6,6 +6,10 @@ metadata:
   labels:
     {{- include "dmarq.labels" . | nindent 4 }}
 data:
+  {{- if .Values.metrics.enabled }}
+  DMARQ_PROMETHEUS_ENABLED: "true"
+  DMARQ_PROMETHEUS_HOST: "0.0.0.0"
+  {{- end }}
   PROJECT_NAME: {{ .Values.config.projectName | quote }}
   ENVIRONMENT: {{ .Values.config.environment | quote }}
   PUBLIC_BASE_URL: {{ .Values.config.publicBaseUrl | quote }}
